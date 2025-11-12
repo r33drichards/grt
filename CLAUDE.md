@@ -393,6 +393,24 @@ payload := {"verified": verified, "email": payload.email} if {
 1. Rebuild the Docker image: `docker compose build app`
 2. Restart the service: `docker compose up -d app`
 
+### Network Configuration for OPA JWKS Verification
+
+**Important**: OPA performs JWT verification by fetching JWKS from the token's issuer claim. The network configuration ensures this works correctly:
+
+1. **Keycloak hostname**: Configured as `keycloak` (matching Docker service name) via `KC_HOSTNAME`
+2. **JWT issuer claim**: Tokens will have `iss: "http://keycloak:8080/realms/goapitemplate"`
+3. **Container network**: Both `app` and `keycloak` services are on the `backend` network, allowing DNS resolution
+4. **OPA JWKS fetch**: When OPA verifies tokens, it can reach `http://keycloak:8080/.well-known/openid-configuration`
+
+**For external access** (from host machine):
+- Use `http://localhost:8080` to access Keycloak
+- Tokens obtained externally will still work because OPA validates them internally using `keycloak:8080`
+
+**For production deployments**:
+- Set `KC_HOSTNAME` to your public domain (e.g., `auth.example.com`)
+- Ensure the domain resolves correctly from both inside and outside the cluster
+- Use HTTPS with proper TLS certificates
+
 ### Troubleshooting
 
 **Issue: "Auth token was not provided or is invalid"**
@@ -404,7 +422,13 @@ payload := {"verified": verified, "email": payload.email} if {
 - Verify user email ends with `@gmail.com`
 - Check `email_verified` is `true` in token
 - Ensure path starts with `/person`
-- Review OPA policy in `auth/authz.rego`
+- Review OPA policy in `auth/authz.rego` or `auth/authz_adv.rego`
+
+**Issue: OPA cannot verify JWT (network error)**
+- Check that `KC_HOSTNAME` in `docker-compose.yml` is set to `keycloak` (not `localhost`)
+- Verify both services are on the same Docker network (`backend`)
+- Test connectivity: `docker compose exec app ping keycloak`
+- Check logs: `docker compose logs keycloak | grep error`
 
 **Issue: Missing token claims**
 - Check Keycloak client mappers in Admin Console

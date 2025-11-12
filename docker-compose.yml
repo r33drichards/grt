@@ -17,7 +17,7 @@ services:
       ENABLE_SWAGGER: true
       ALLOWED_ORIGIN: "*"
     ports:
-      - "8000:8000"
+      - "8001:8000"
     depends_on:
       - db
       - keycloak
@@ -25,8 +25,9 @@ services:
       - backend
   db:
     image: postgres:15-alpine
-    ports:
-      - "5432:5432"
+    # Port mapping removed - use docker exec if needed
+    # ports:
+    #   - "5432:5432"
     volumes:
       - data:/var/lib/postgresql/data
     environment:
@@ -38,8 +39,9 @@ services:
   cache:
     image: redis:7-alpine
     restart: always
-    ports:
-      - '6379:6379'
+    # Port mapping removed - use docker exec if needed
+    # ports:
+    #   - '6379:6379'
     volumes:
       - cache:/var/lib/redis/data
     command:
@@ -58,14 +60,18 @@ services:
       KC_DB_URL: "jdbc:postgresql://db:5432/keycloak"
       KC_DB_USERNAME: postgres
       KC_DB_PASSWORD: "${POSTGRES_PASSWORD}"
-      KC_HOSTNAME: localhost
+      # Use 'keycloak' hostname so OPA inside container can reach JWKS endpoint
+      # Tokens will have iss: "http://keycloak:8080/realms/goapitemplate"
+      KC_HOSTNAME: keycloak
+      KC_HOSTNAME_PORT: 8080
       KC_HOSTNAME_STRICT: false
       KC_HOSTNAME_STRICT_HTTPS: false
+      KC_HOSTNAME_STRICT_BACKCHANNEL: false
       KC_HTTP_ENABLED: true
       KC_HEALTH_ENABLED: true
       KC_METRICS_ENABLED: true
     ports:
-      - "8080:8080"
+      - "8081:8080"
     volumes:
       - ./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
     depends_on:

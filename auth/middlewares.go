@@ -95,6 +95,7 @@ func OpaMiddleware(next http.Handler) http.Handler {
 			"path":   r.RequestURI,
 			"token":  token,
 		}
+
 		res, err := opaQuery.Eval(r.Context(), rego.EvalInput(input))
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -108,9 +109,22 @@ func OpaMiddleware(next http.Handler) http.Handler {
 		}
 
 		// Check if OPA allowed the request
-		if !res.Allowed() {
-			// Check if it's an authentication failure (token not verified) or authorization failure
-			// OPA returns allow=false for both cases
+		// The first expression is data.authz_adv.allow (boolean)
+		var allowed bool
+		if len(res) > 0 && len(res[0].Expressions) > 0 {
+			if allowVal, ok := res[0].Expressions[0].Value.(bool); ok {
+				allowed = allowVal
+			}
+		}
+
+		if !allowed {
+			// Log the OPA result for debugging
+			slog.Warn("OPA denied request",
+				"path", r.RequestURI,
+				"method", r.Method,
+				"allowed", allowed,
+				"traceId", r.Context().Value(middlewares.ContextKey("traceId")))
+
 			w.WriteHeader(http.StatusForbidden)
 			w.Header().Set("Content-Type", "application/json")
 			result, _ := json.Marshal(&models.ErrorResult{Errors: []string{"Forbidden: authentication or authorization failed"}})
@@ -154,12 +168,11 @@ func getStringFromMap(m map[string]interface{}, key string) string {
 func loadOpaQuery() *rego.PreparedEvalQuery {
 	// Use embedded policy instead of loading from file
 	// Enable capabilities for HTTP sending (required for JWKS fetching)
+	ctx := context.Background()
 	query, err := rego.New(
-		rego.Query("data.authz_adv.allow"),
+		rego.Query("data.authz_adv.allow; data.authz_adv.payload; input.path"),
 		rego.Module("authz_adv.rego", embeddedPolicy),
-		// Query for payload as well to extract user info
-		rego.Query("data.authz_adv.payload"),
-	).PrepareForEval(context.TODO())
+	).PrepareForEval(ctx)
 	if err != nil {
 		log.Fatalf("failed to create rego query. Error: %v", err)
 	}
