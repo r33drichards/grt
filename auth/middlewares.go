@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"goapi-template/config"
 	"goapi-template/middlewares"
@@ -9,12 +10,14 @@ import (
 	"log"
 	"log/slog"
 	"net/http"
-	"os"
 	"time"
 
 	keyfunc "github.com/MicahParks/keyfunc/v2"
 	"github.com/open-policy-agent/opa/rego"
 )
+
+//go:embed authz_adv.rego
+var embeddedPolicy string
 
 var authConfig *config.AuthConfiguration
 var opaQuery *rego.PreparedEvalQuery
@@ -117,13 +120,11 @@ func OpaMiddleware(next http.Handler) http.Handler {
 }
 
 func loadOpaQuery() *rego.PreparedEvalQuery {
-	regoPath, ok := os.LookupEnv("AUTH_REGO_PATH")
-
-	if !ok {
-		regoPath = "./auth/authz.rego"
-	}
-
-	query, err := rego.New(rego.Query("data.authz.allow"), rego.Load([]string{regoPath}, nil)).PrepareForEval(context.TODO())
+	// Use embedded policy instead of loading from file
+	query, err := rego.New(
+		rego.Query("data.authz_adv.allow"),
+		rego.Module("authz_adv.rego", embeddedPolicy),
+	).PrepareForEval(context.TODO())
 	if err != nil {
 		log.Fatalf("failed to create rego query. Error: %v", err)
 	}
