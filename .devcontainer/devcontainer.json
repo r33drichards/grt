@@ -43,9 +43,6 @@
   // Use 'postCreateCommand' to run commands after the container is created
   "postCreateCommand": "bash .devcontainer/post-create.sh",
 
-  // Run vkanban and claude-code in terminals at startup
-  "postStartCommand": "bash .devcontainer/post-start.sh",
-
   // Comment out to connect as root instead
   "remoteUser": "vscode",
 
