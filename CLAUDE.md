@@ -209,3 +209,221 @@ router.Handle("GET /person/{id}", withMiddlewares(controllers.GetPerson))
 - Database tests should mock the `db.Querier` interface
 - Middleware tests validate authentication/authorization logic
 - Use `testify/assert` for assertions
+
+## Testing OPA Authorization
+
+### Quick Start
+
+Run the automated test suite:
+
+```bash
+./test-opa.sh
+```
+
+This script automatically:
+- Retrieves the Keycloak client secret
+- Obtains an access token
+- Tests unauthenticated and authenticated requests
+- Creates and retrieves a person resource
+- Verifies OPA policy enforcement
+
+### Overview
+
+The API uses Open Policy Agent (OPA) for authorization. The OPA policy is defined in `auth/authz.rego` and evaluates whether a user can access a resource based on their JWT token claims.
+
+### OPA Policy Rules
+
+The default policy (`auth/authz.rego:7-11`) allows access when ALL conditions are met:
+
+```rego
+allow if {
+    endswith(payload.email, "@gmail.com")
+    payload.verified
+    startswith(input.path, "/person")
+}
+```
+
+**Requirements:**
+- Email must end with `@gmail.com`
+- Email must be verified (`email_verified: true` in JWT)
+- Request path must start with `/person`
+
+### Test Users
+
+Keycloak is pre-configured with test users (see `keycloak/realm.json`):
+
+| Username | Password | Email Verified | Access |
+|----------|----------|----------------|--------|
+| testuser@gmail.com | password123 | Yes | ✓ Allowed |
+| admin@gmail.com | admin123 | Yes | ✓ Allowed |
+
+### Getting an Access Token
+
+To test protected endpoints, you need a JWT token from Keycloak:
+
+```bash
+# Get access token
+TOKEN=$(curl -s -X POST http://localhost:8080/realms/goapitemplate/protocol/openid-connect/token \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "client_id=goapitemplate-api" \
+  -d "client_secret=YzXuhoEclXJOs3qjhp4IeIDmQGW8eKSQ" \
+  -d "username=testuser@gmail.com" \
+  -d "password=password123" \
+  -d "grant_type=password" | jq -r '.access_token')
+
+# Verify token claims
+echo $TOKEN | cut -d. -f2 | base64 -d 2>/dev/null | jq .
+```
+
+**Expected token claims:**
+- `aud`: "goapitemplate-api" (audience)
+- `email`: "testuser@gmail.com"
+- `email_verified`: true
+- `name`: "Test User"
+- `scope`: "api"
+- `given_name`: "Test"
+- `family_name`: "User"
+
+### Testing Scenarios
+
+#### 1. Test Unauthenticated Request (Should Fail)
+
+```bash
+# Expected: 401 Unauthorized
+curl -v http://localhost:8000/person/1
+```
+
+**Response:**
+```json
+{
+  "errors": ["Auth token was not provided or is invalid"]
+}
+```
+
+#### 2. Test Authenticated Request (Should Succeed)
+
+```bash
+# Expected: 200 OK or 404 Not Found
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/person/1
+```
+
+**Success responses:**
+- `200 OK`: Person found
+- `404 Not Found`: Person doesn't exist (but auth/authz passed)
+
+#### 3. Test Public Endpoint (No Auth Required)
+
+```bash
+# Expected: 200 OK
+curl http://localhost:8000/health
+```
+
+#### 4. Create and Retrieve a Person
+
+```bash
+# Create a person
+curl -X POST http://localhost:8000/person \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Jane Doe", "email": "jane@example.com"}'
+
+# Response: {"id": 1}
+
+# Retrieve the person
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/person/1
+
+# Response:
+# {
+#   "id": 1,
+#   "name": "Jane Doe",
+#   "email": "jane@example.com",
+#   "created_at": "2025-11-12T01:28:00Z",
+#   "updated_at": "2025-11-12T01:28:00Z",
+#   "update_user": "testuser@gmail.com"
+# }
+```
+
+### Verifying OPA Enforcement
+
+To confirm OPA is working, you can:
+
+1. **Check middleware order** in `main.go:125`:
+   ```go
+   withMiddlewares := TraceMiddleware → LogMiddleware → CORS → TokenAuthMiddleware → OpaMiddleware → Handler
+   ```
+
+2. **View OPA decision logs** in application logs:
+   ```bash
+   docker compose logs app | grep OPA
+   ```
+
+3. **Test policy violations**: Modify `auth/authz.rego` to deny access and verify requests are blocked
+
+### Modifying the OPA Policy
+
+To change authorization rules, edit `auth/authz.rego`:
+
+```rego
+package authz
+
+import future.keywords.if
+
+default allow = false
+
+# Example: Allow only admin users
+allow if {
+    endswith(payload.email, "@admin.com")
+    payload.verified
+    startswith(input.path, "/person")
+}
+
+# Example: Allow all verified users
+allow if {
+    payload.verified
+    startswith(input.path, "/person")
+}
+
+payload := {"verified": verified, "email": payload.email} if {
+    [_, payload, _] := io.jwt.decode(input.token)
+    verified := true
+}
+```
+
+**After modifying the policy:**
+1. Rebuild the Docker image: `docker compose build app`
+2. Restart the service: `docker compose up -d app`
+
+### Troubleshooting
+
+**Issue: "Auth token was not provided or is invalid"**
+- Verify token is not expired (tokens expire after 5 minutes by default)
+- Check Authorization header format: `Authorization: Bearer <token>`
+- Ensure token contains required claims: `aud`, `email`, `email_verified`, `scope`
+
+**Issue: 403 Forbidden (OPA denies access)**
+- Verify user email ends with `@gmail.com`
+- Check `email_verified` is `true` in token
+- Ensure path starts with `/person`
+- Review OPA policy in `auth/authz.rego`
+
+**Issue: Missing token claims**
+- Check Keycloak client mappers in Admin Console
+- Verify protocol mappers are configured for: email, email_verified, audience, given_name, family_name
+- Required mappers are automatically configured by `keycloak/realm.json` on first startup
+
+**Issue: Invalid client credentials**
+- The client secret is generated on first Keycloak startup
+- Retrieve current secret:
+  ```bash
+  # Get admin token
+  ADMIN_TOKEN=$(curl -s -X POST http://localhost:8080/realms/master/protocol/openid-connect/token \
+    -H "Content-Type: application/x-www-form-urlencoded" \
+    -d "client_id=admin-cli" \
+    -d "username=admin" \
+    -d "password=admin" \
+    -d "grant_type=password" | jq -r '.access_token')
+
+  # Get client secret
+  curl -s -X GET "http://localhost:8080/admin/realms/goapitemplate/clients" \
+    -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.[] | select(.clientId=="goapitemplate-api") | .secret'
+  ```
