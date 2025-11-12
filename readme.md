@@ -1,6 +1,8 @@
 ## Features
-- [x] Golang
+- [x] Development Environment
+  - [x] GitHub Codespaces / VS Code Dev Container support
   - [x] VS Code extension recommendations
+- [x] Golang
 - [x] REST API
   - [x] Handlers with dependency injection
   - [x] Default Health handler with DB ping check
@@ -25,6 +27,26 @@
 
 ## How to use this template
 This is a template repository so you can create a new repository based on this one. See instructions [here](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
+
+## Getting Started with GitHub Codespaces
+
+The fastest way to get started is using GitHub Codespaces, which provides a fully configured development environment in the cloud:
+
+1. Click the **Code** button → **Create codespace on main**
+2. Wait for the environment to build (first time takes ~3-5 minutes)
+3. PostgreSQL and Redis will be automatically started
+4. Update `AUTH_CONFIG_URL` and `AUTH_AUDIENCE` in `.devcontainer/docker-compose.yml` or create a `.env` file
+5. Run: `go run main.go`
+6. Access the API at `http://localhost:8000/swagger/index.html`
+
+The Codespaces environment includes:
+- Go 1.23, Node.js LTS, Docker, kubectl
+- PostgreSQL 15 and Redis 7 (pre-configured)
+- All development tools (swag, sqlc, staticcheck)
+- VS Code extensions for Go, Docker, Kubernetes, and OPA
+- Claude Code CLI (run with `ccode` command)
+
+See [`.devcontainer/README.md`](.devcontainer/README.md) for more details.
 
 ## Getting started Locally
 You should use the latest version available of Go. The current version used by this repository is 1.20.

@@ -1,0 +1,52 @@
+version: '3.9'
+
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/go:1-1.23-bookworm
+    volumes:
+      - ../..:/workspaces:cached
+
+    # Overrides default command so things don't shut down after the process ends
+    command: sleep infinity
+
+    # Runs app on the same network as the database container, allows "forwardPorts" in devcontainer.json function
+    network_mode: service:db
+
+    environment:
+      # PostgreSQL connection for local development
+      DB_CONNECTION_STRING: "postgres://postgres:devpassword@localhost:5432/goapitemplate?sslmode=disable"
+      CACHE_CONNECTION_STRING: "redis://localhost:6379"
+      # Default environment variables
+      ENV: "local"
+      WEB_PORT: ":8000"
+      ENABLE_SWAGGER: "true"
+      ALLOWED_ORIGIN: "*"
+      # Auth config (placeholder - users should update these)
+      AUTH_CONFIG_URL: "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0/.well-known/openid-configuration"
+      AUTH_AUDIENCE: "api://00000000-0000-0000-0000-000000000000/api/"
+      AUTH_CLAIMS: "given_name,family_name,email"
+      AUTH_SCOPES: "api"
+      # Caching (disabled by default)
+      ENABLE_TRANSPARENT_CACHING: "false"
+
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: goapitemplate
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: devpassword
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    command: redis-server --requirepass devpassword
+    network_mode: service:db
+
+volumes:
+  postgres-data:
+  redis-data:
