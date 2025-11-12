@@ -6,19 +6,42 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a Go REST API template (`goapi-template`) featuring OAuth2/JWT authentication, OPA-based authorization, PostgreSQL database with SQLC for type-safe queries, Redis caching, and full Swagger documentation. The API uses Go's standard library `net/http` with custom middleware chains.
 
-**Development Environment**: This project includes a complete devcontainer configuration for GitHub Codespaces and VS Code Dev Containers. The devcontainer automatically sets up Go, Node.js, PostgreSQL, Redis, and all required development tools. See `.devcontainer/README.md` for details.
+**Development Environment**: This project includes a devcontainer configuration for GitHub Codespaces and VS Code Dev Containers. The devcontainer provides the Go development environment with all required tools. Use `docker compose` to run PostgreSQL, Redis, Keycloak, and the application stack.
 
 ## Development Commands
 
 ### Running the Application
+
+#### With Docker Compose (Recommended)
 ```bash
-# Run locally (requires .env file and PostgreSQL)
+# Create .env file from example
+cp .env.example .env
+
+# Edit .env and set passwords
+# Then start all services (PostgreSQL, Redis, Keycloak, and app)
+docker compose up
+
+# Or run in detached mode
+docker compose up -d
+
+# Stop services
+docker compose down
+```
+
+Access:
+- API: http://localhost:8000
+- Swagger UI: http://localhost:8000/swagger/index.html (when ENABLE_SWAGGER=true)
+- Keycloak Admin: http://localhost:8080 (admin/admin)
+
+#### Running Locally (Development)
+```bash
+# Requires docker compose services running (PostgreSQL, Redis, Keycloak)
+docker compose up db cache keycloak
+
+# Then run the app locally with hot reload
 go run main.go
 # or
 make run
-
-# Run with Docker Compose (includes PostgreSQL and Redis)
-docker compose up -d
 ```
 
 ### Testing

@@ -1,7 +1,6 @@
 {
   "name": "Go REST API Template",
-  "dockerComposeFile": "docker-compose.yml",
-  "service": "app",
+  "image": "mcr.microsoft.com/devcontainers/go:1-1.23-bookworm",
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
 
   // Configure tool-specific properties
@@ -36,20 +35,10 @@
     }
   },
 
-  // Use 'forwardPorts' to make a list of ports inside the container available locally
-  "forwardPorts": [8000, 5432, 6379],
-  "portsAttributes": {
-    "8000": {
-      "label": "API Server",
-      "onAutoForward": "notify"
-    },
-    "5432": {
-      "label": "PostgreSQL"
-    },
-    "6379": {
-      "label": "Redis"
-    }
-  },
+  // Mount the workspace folder
+  "mounts": [
+    "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind,consistency=cached"
+  ],
 
   // Use 'postCreateCommand' to run commands after the container is created
   "postCreateCommand": "bash .devcontainer/post-create.sh",
