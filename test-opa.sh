@@ -17,8 +17,8 @@ YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 # Configuration
-KEYCLOAK_URL="http://localhost:8080"
-API_URL="http://localhost:8000"
+KEYCLOAK_URL="http://localhost:8081"
+API_URL="http://localhost:8001"
 CLIENT_ID="goapitemplate-api"
 USERNAME="testuser@gmail.com"
 PASSWORD="password123"
