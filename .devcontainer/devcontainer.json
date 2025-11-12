@@ -43,6 +43,9 @@
   // Use 'postCreateCommand' to run commands after the container is created
   "postCreateCommand": "bash .devcontainer/post-create.sh",
 
+  // Run vkanban in terminal at startup
+  "postStartCommand": "npx -y vkanban@0.0.121",
+
   // Comment out to connect as root instead
   "remoteUser": "vscode",
 
